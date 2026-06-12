@@ -3,6 +3,8 @@ pragma solidity ^0.8.24;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import {ICreditModule} from "./interfaces/ICreditModule.sol";
 
 /// @title TravelAgentWallet
@@ -12,7 +14,9 @@ import {ICreditModule} from "./interfaces/ICreditModule.sol";
 ///         Mento local-currency stablecoins (via an allowlisted router) and pay a recipient
 ///         in one transaction -- e.g. "I'm in Lagos, pay this 5,000 NGNm invoice from my
 ///         KESm balance."
-contract TravelAgentWallet {
+/// @dev Deployed behind a UUPS proxy so the wallet's address -- and any ERC-8004 identity or
+///      reputation tied to it -- stays stable across logic upgrades.
+contract TravelAgentWallet is Initializable, UUPSUpgradeable {
     using SafeERC20 for IERC20;
 
     address public owner;
@@ -66,10 +70,18 @@ contract TravelAgentWallet {
         _;
     }
 
-    constructor(address _owner, address _agent) {
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
+    function initialize(address _owner, address _agent) external initializer {
         owner = _owner;
         agent = _agent;
     }
+
+    /// @dev UUPS upgrade authorization. Only the owner may upgrade the implementation.
+    function _authorizeUpgrade(address) internal view override onlyOwner {}
 
     /// @notice Deposit `amount` of `token` into the wallet. Caller must have approved this contract.
     function deposit(address token, uint256 amount) external {

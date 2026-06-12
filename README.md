@@ -43,8 +43,9 @@ auditable activity trail (and satisfying the hackathon's "onchain activity" judg
 | Slippage protection | `executeTravelPayment` reverts via `SlippageExceeded` if `amountOut < minAmountOut` |
 | Direct payments | If `tokenIn == tokenOut`, no swap occurs — straight transfer to recipient |
 | Auditability | `Deposited`, `Withdrawn`, `TravelPaymentExecuted`, `AdvanceRequested`, etc. emitted on every state change |
+| Upgradeable | Deployed behind a UUPS (ERC-1967) proxy — `owner` can `upgradeToAndCall` to a new implementation while the contract address (and any ERC-8004 identity tied to it) stays the same |
 
-See [`contracts/TravelAgentWallet.sol`](contracts/TravelAgentWallet.sol).
+See [`src/TravelAgentWallet.sol`](src/TravelAgentWallet.sol).
 
 ---
 
@@ -65,8 +66,8 @@ The intended design (not built within the 3-day window, but the hook is live and
 - `ICreditModule.requestAdvance` / `notifyRepayment` are the two calls a real module needs to
   implement — `TravelAgentWallet` requires no further changes to support it.
 
-See [`contracts/interfaces/ICreditModule.sol`](contracts/interfaces/ICreditModule.sol) and the
-`MockCreditModule` test double in [`contracts/mocks/`](contracts/mocks/) for the tested contract-level
+See [`src/interfaces/ICreditModule.sol`](src/interfaces/ICreditModule.sol) and the
+`MockCreditModule` test double in [`src/mocks/`](src/mocks/) for the tested contract-level
 contract.
 
 ---
@@ -86,26 +87,41 @@ a ZK passport proof via Self Protocol) per the hackathon's verification criterio
 
 ## Tech stack
 
-- **Contracts**: Solidity 0.8.24, OpenZeppelin (`SafeERC20`, `forceApprove`), Hardhat + TypeScript
-- **Networks**: Celo Sepolia (testnet, chain `11142220`) for development/demo, Celo mainnet
-  (chain `42220`) for the live agent
-- **FX routing**: Mento V3 Router (`0x4861840C2EfB2b98312B0aE34d86fD73E8f9B6f6` on mainnet)
+- **Contracts**: Solidity 0.8.24, OpenZeppelin (`SafeERC20`, `forceApprove`), Foundry
+- **Network**: Celo mainnet (chain `42220`)
+- **FX routing**: Mento V3 Router (`0x4861840C2EfB2b98312B0aE34d86fD73E8f9B6f6`)
 - **Off-chain agent**: viem (for `feeCurrency` / CIP-64 fee abstraction support)
+
+---
+
+## Deployment (Celo mainnet, chain `42220`)
+
+`TravelAgentWallet` is deployed behind a UUPS (ERC-1967) proxy. **Always interact with the proxy
+address** — the implementation address is only needed for verification/upgrades.
+
+| Contract | Address |
+|---|---|
+| Proxy (use this) | [`0x2145b5833C07cbdddb9274B757CB6A54AAb58Ce1`](https://celoscan.io/address/0x2145b5833C07cbdddb9274B757CB6A54AAb58Ce1) |
+| Implementation | [`0xa4e98988dB4700545EA0018bEd1D1fC5D9E3705f`](https://celoscan.io/address/0xa4e98988dB4700545EA0018bEd1D1fC5D9E3705f) |
+
+To upgrade: deploy a new implementation contract, then call `upgradeToAndCall(newImplementation,
+data)` on the proxy as the `owner`. Storage layout must remain append-only/compatible across
+versions (standard UUPS rules).
 
 ---
 
 ## Development
 
 ```bash
-# install deps
-npm install
+# install dependencies (forge-std + OpenZeppelin)
+forge install
 
 # compile contracts
-npx hardhat compile
+forge build
 
 # run tests
-npx hardhat test
+forge test -vv
 
-# deploy to Celo Sepolia (set PRIVATE_KEY in .env first, see .env.example)
-npx hardhat run scripts/deploy.ts --network celoSepolia
+# deploy implementation + proxy to Celo mainnet (set PRIVATE_KEY in .env first, see .env.example)
+source .env && forge script script/Deploy.s.sol --rpc-url celo --broadcast --with-gas-price <gwei>
 ```
